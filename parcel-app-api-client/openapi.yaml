@@ -1,0 +1,292 @@
+openapi: 3.0.3
+info:
+  title: Parcel App External API
+  description: >
+    External API for Parcel, the delivery tracking application.
+    Intended for premium users to view upcoming and active deliveries
+    on other devices and platforms (e.g. Home Assistant) and to add
+    new deliveries via custom automations.
+  version: 1.0.0
+  contact:
+    name: Parcel Support
+    email: support@parcelapp.net
+    url: https://parcelapp.net/help/
+
+servers:
+  - url: https://api.parcel.app/external
+    description: Parcel API production server
+
+security:
+  - apiKey: []
+
+paths:
+  /deliveries/:
+    get:
+      operationId: getDeliveries
+      summary: Recent & Active Deliveries
+      description: >
+        Returns a cached list of recent or active deliveries. Calling this
+        endpoint does not trigger an update to your deliveries. Rate limit:
+        20 requests per hour.
+      parameters:
+        - name: filter_mode
+          in: query
+          required: false
+          description: >
+            Filter mode for the deliveries list.
+          schema:
+            type: string
+            enum:
+              - recent
+              - active
+            default: recent
+      responses:
+        "200":
+          description: Successful response containing deliveries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetDeliveriesResponse"
+        "401":
+          description: Unauthorised — missing or invalid API key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /add-delivery/:
+    post:
+      operationId: addDelivery
+      summary: Add Delivery
+      description: >
+        Adds a new delivery to Parcel. Deliveries added via this endpoint
+        will not receive tracking information immediately; the server must
+        first update the delivery. Only one delivery may be submitted per
+        request. Tracking numbers requiring additional input (e.g. email
+        or postcode) are not supported. The server validates the tracking
+        number against known formats and will reject unknown ones. Rate
+        limit: 20 requests per day (including unsuccessful requests).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddDeliveryRequest"
+      responses:
+        "200":
+          description: Successful response confirming the delivery was added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddDeliveryResponse"
+        "400":
+          description: Bad request — invalid tracking number or malformed payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorised — missing or invalid API key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: api-key
+      description: >
+        API key generated at https://web.parcelapp.net. Must be supplied
+        in the "api-key" HTTP header.
+
+  schemas:
+    # ── Request schemas ──────────────────────────────────────────────
+
+    AddDeliveryRequest:
+      type: object
+      required:
+        - tracking_number
+        - carrier_code
+        - description
+      properties:
+        tracking_number:
+          type: string
+          description: Tracking number for the delivery.
+        carrier_code:
+          type: string
+          description: >
+            Internal carrier code. The full list (updated daily) is
+            available at
+            https://api.parcel.app/external/supported_carriers.json.
+            Use "pholder" for a placeholder delivery.
+        description:
+          type: string
+          description: Human-readable description for the delivery.
+        language:
+          type: string
+          description: >
+            Two-letter language code (ISO 639-1) for delivery
+            information. Availability depends on the carrier.
+          default: en
+          example: en
+        send_push_confirmation:
+          type: boolean
+          description: >
+            When true, a push notification is sent to the user once
+            the delivery has been added.
+          default: false
+
+    # ── Response schemas ─────────────────────────────────────────────
+
+    GetDeliveriesResponse:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          description: Whether the request was successful.
+        error_message:
+          type: string
+          description: Provided in case of an error.
+        deliveries:
+          type: array
+          description: The requested deliveries.
+          items:
+            $ref: "#/components/schemas/Delivery"
+
+    AddDeliveryResponse:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          description: Whether the request was successful.
+        error_message:
+          type: string
+          description: Provided in case of an error.
+
+    ErrorResponse:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          description: Always false for error responses.
+          example: false
+        error_message:
+          type: string
+          description: A message describing the error.
+
+    # ── Domain models ────────────────────────────────────────────────
+
+    Delivery:
+      type: object
+      required:
+        - carrier_code
+        - description
+        - status_code
+        - tracking_number
+        - events
+      properties:
+        carrier_code:
+          type: string
+          description: >
+            Internal carrier code. The full list (updated daily) is
+            available at
+            https://api.parcel.app/external/supported_carriers.json.
+        description:
+          type: string
+          description: Description provided when the delivery was created.
+        status_code:
+          type: integer
+          description: >
+            Delivery status code.
+          enum:
+            - 0
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+            - 6
+            - 7
+            - 8
+          x-enum-descriptions:
+            "0": Completed delivery
+            "1": >-
+              Frozen delivery — no updates for a long time or the app
+              believes it will never be updated
+            "2": Delivery in transit
+            "3": Delivery expecting pickup by recipient
+            "4": Out for delivery
+            "5": Delivery not found
+            "6": Failed delivery attempt
+            "7": >-
+              Delivery exception — something is wrong and requires
+              attention
+            "8": >-
+              Carrier has received information about a package but has
+              not physically received it yet
+        tracking_number:
+          type: string
+          description: Tracking number for the delivery.
+        events:
+          type: array
+          description: >
+            Delivery events. The array is empty when no data is
+            available.
+          items:
+            $ref: "#/components/schemas/DeliveryEvent"
+        extra_information:
+          type: string
+          description: >
+            Additional information required by the carrier to track the
+            delivery (e.g. a postcode or an email address).
+        date_expected:
+          type: string
+          description: >
+            Expected delivery date/time without specific timezone
+            information.
+        date_expected_end:
+          type: string
+          description: >
+            End of the delivery window, if the carrier provides a
+            time range rather than a single expected date.
+        timestamp_expected:
+          type: integer
+          description: >
+            Epoch time for the expected delivery date. Available only
+            when the carrier provides full date/time/timezone
+            information.
+        timestamp_expected_end:
+          type: integer
+          description: >
+            Epoch time for the end of the delivery window, analogous
+            to date_expected_end.
+
+    DeliveryEvent:
+      type: object
+      required:
+        - event
+        - date
+      properties:
+        event:
+          type: string
+          description: Description of the delivery event.
+        date:
+          type: string
+          description: Date/time information for the delivery event.
+        location:
+          type: string
+          description: Location of the delivery event.
+        additional:
+          type: string
+          description: >
+            Additional information from the carrier related to this
+            delivery event.

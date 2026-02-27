@@ -1,0 +1,25 @@
+[package]
+name = "parcel-app-client"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+crabtime.workspace = true
+crossterm.workspace = true
+dialoguer.workspace = true
+dotenvy.workspace = true
+parcel-app-api-client = { path = "../parcel-app-api-client" }
+prettytable-rs.workspace = true
+ratatui.workspace = true
+secrecy.workspace = true
+serde_json.workspace = true
+strsim.workspace = true
+strum.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+heck.workspace = true
+itertools.workspace = true
+serde_json.workspace = true
